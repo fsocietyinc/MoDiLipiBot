@@ -1,23 +1,28 @@
 # MoDiLipiBot | मोडी लिपी बॉट
 
-[Open in Telegram · टेलिग्रामवर वापरा](https://t.me/marathiMoDiLiPibot)
+**v0.4.0** · [Open in Telegram · टेलिग्रामवर वापरा](https://t.me/marathiMoDiLiPibot)
 
-| Dawn | Tide | Night |
-| --- | --- | --- |
-| ![मराठी भाषा, माझा अभिमान in Modi on a warm pink gradient](assets/previews/dawn.png) | ![नमस्कार in Modi on a blue-green gradient](assets/previews/tide.png) | ![जुनी लिपी, नवे शब्द in Modi in a dark window](assets/previews/night.png) |
+`prasad` किंवा `प्रसाद` पाठवा. मोडी लिपीतला मजकूर आणि त्याचं चित्र मिळवा.
 
-### मराठी
+Send Marathi in English letters or Devanagari to get copyable Modi text and a macOS-style image. You can also send Hindi or Sanskrit in Devanagari.
 
-तुमचं नाव, एखादं वाक्य किंवा सुविचार देवनागरीत किंवा इंग्रजी अक्षरांत पाठवा. बॉट तुम्हाला मोडी लिपीतला मजकूर आणि त्याचं चित्र एकाच संदेशात पाठवतो.
+<p align="center">
+  <a href="assets/previews/telegram-night.png">
+    <img src="assets/previews/telegram-night.png" width="680" alt="Telegram conversation showing /generate, the reply नमस्कार, and its Modi image with Night selected, Copy Modi and Save PNG." />
+  </a>
+  <br />
+  <em>‘नमस्कार’ मोडी लिपीत · Night theme selected in Telegram</em>
+</p>
 
-- उदाहरणार्थ, `prasad` पाठवल्यावर बॉट आधी `प्रसाद` आणि मग त्याचं मोडी रूप तयार करतो. मराठी शब्दलेखन चुकलं तर योग्य शब्द देवनागरीत पाठवा.
-- प्रत्येक नवीन चित्र macOS शैलीत **Dawn** रंगसंगतीसह तयार होतं. रंगसंगती बदलण्यासाठी **Tide** किंवा **Night** निवडा.
-- **Copy Modi** दाबून मोडी मजकूर कॉपी करा. मोठ्या मजकुरासाठी चित्राखालच्या मजकुरावर टॅप करा.
-- **Save PNG** दाबून पूर्ण आकाराचं चित्र फाइल म्हणून मिळवा.
+## वापर कसा करावा
 
-### English
+1. बॉटला तुमचं नाव, एखादं वाक्य किंवा सुविचार पाठवा. ग्रुपमध्ये इंग्रजी अक्षरांत लिहिताना `/generate prasad` वापरा.
+2. इंग्रजी अक्षरांत लिहिल्यास बॉट आधी मराठी शब्दलेखन ओळखतो. उदा. `prasad` → `प्रसाद` → `𑘢𑘿𑘨𑘭𑘰𑘟`. शब्दलेखन चुकलं तर योग्य शब्द देवनागरीत पाठवा.
+3. चित्राची रंगसंगती बदलण्यासाठी **Dawn**, **Tide** किंवा **Night** निवडा. **Copy Modi** दाबून मजकूर कॉपी करा किंवा **Save PNG** दाबून पूर्ण आकाराचं चित्र मिळवा.
 
-Send Marathi in English letters or send Devanagari text in Marathi, Hindi or Sanskrit. The bot returns a macOS-style image with a copyable Modi caption.
+## Try it in Telegram
+
+In a private chat, type `prasad` or tap **Try prasad** after `/start`. In groups, use `/generate prasad` or reply to the bot’s prompt so ordinary English messages are ignored.
 
 | Input | Marathi spelling | Modi |
 | --- | --- | --- |
@@ -25,24 +30,27 @@ Send Marathi in English letters or send Devanagari text in Marathi, Hindi or San
 | `namaskar` | नमस्कार | 𑘡𑘦𑘭𑘿𑘎𑘰𑘨 |
 | `majhe naav prasad aahe` | माझे नाव प्रसाद आहे | 𑘦𑘰𑘖𑘹 𑘡𑘰𑘪 𑘢𑘿𑘨𑘭𑘰𑘟 𑘁𑘮𑘹 |
 
-Roman input is read phonetically as Marathi. The bot runs [AI4Bharat IndicXlit](https://github.com/AI4Bharat/IndicXlit) locally to infer Marathi, then Aksharamukha converts Devanagari to Modi. It does not translate the meaning of English sentences. Check the inferred Marathi spelling above the Modi caption when space permits. Send the correct Devanagari form for an exact spelling. If a message already contains Devanagari, Latin words in it are left as typed.
+[See the image for `prasad`](assets/previews/prasad.png)
 
-- Each new image starts with the **Dawn** macOS window. Tap **Tide** or **Night** to change that image, or **Dawn** to switch back.
-- Tap **Copy Modi** for short passages or tap the formatted caption for longer ones.
-- **Save PNG** sends a 1920×1080 file with the selected theme, preserving the original pixels.
-
-The bot draws the window and gradients locally. The image cache holds only empty templates. Theme changes and downloads use the text in the Telegram caption.
-
-For text too long for a caption, the bot sends the full text separately and attaches a PNG if it fits. If a passage is too long to render legibly, send it in shorter sections.
-
-[Preview the result for `prasad`](assets/previews/prasad.png)
+The bot reads English letters as Marathi sounds. It shows the inferred spelling above the Modi text when the caption has room. For an exact spelling, send the word in Devanagari. If a message already contains Devanagari, Latin words in it stay as typed.
 
 ### Commands | कमांड्स
 
-- `/start` and `/help` offer **Try prasad** and **Write my own**.
-- `/generate` prompts for a reply.
-- Type `prasad` directly in a private chat. In groups, use `/generate prasad` or reply to the bot’s prompt so ordinary English messages are ignored.
-- `/generate मराठी भाषा, माझा अभिमान` converts the supplied text, including paragraph breaks.
+| Command | What happens |
+| --- | --- |
+| `/start` or `/help` | Choose **Try prasad** or **Write my own**. |
+| `/generate` | Reply to the prompt with a name, line or quote. |
+| `/generate नमस्कार` or `/generate namaskar` | Convert the supplied text immediately, preserving paragraph breaks. |
+
+### Themes and downloads | रंगसंगती आणि चित्र
+
+| Dawn | Tide | Night |
+| --- | --- | --- |
+| ![मराठी भाषा, माझा अभिमान in Modi on a warm pink gradient](assets/previews/dawn.png) | ![नमस्कार in Modi on a blue-green gradient](assets/previews/tide.png) | ![जुनी लिपी, नवे शब्द in Modi in a dark window](assets/previews/night.png) |
+
+Every new image starts with **Dawn**. Tap a theme to update the same Telegram message. **Copy Modi** copies short passages. For longer ones, tap the formatted text. **Save PNG** sends the selected image as a 1920×1080 file.
+
+If the text exceeds Telegram’s caption limit, the bot sends it separately and attaches a PNG when it fits. For passages too long to fit legibly in one image, send shorter sections.
 
 ## Setup | स्थापना
 
@@ -61,7 +69,7 @@ docker compose up --build -d
 docker compose logs -f modilipibot
 ```
 
-The build checks that Pillow can shape Modi text with RAQM and render a sample with the packaged font. Compose supplies the token at runtime. The bot generates images in memory and requires no writable output directory.
+The build checks RAQM text shaping, renders a sample with the packaged font and verifies that IndicXlit converts `prasad` to `प्रसाद`. Compose supplies the token at runtime. The bot generates images in memory and requires no writable output directory.
 
 ### Local development
 
@@ -88,6 +96,8 @@ export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix fribidi)/lib${DYLD_FALLBACK_L
 ```
 
 ### Offline Marathi model
+
+[AI4Bharat IndicXlit](https://github.com/AI4Bharat/IndicXlit) converts Romanized Marathi to Devanagari. Aksharamukha then converts the Devanagari text to Modi.
 
 The Python package includes the [pinned INT8 ONNX export](https://huggingface.co/wasi-master/indicxlit-onnx/tree/d9399ad9426d6e78ffd9a6b1792adb91e480776c) of IndicXlit v1.0, approximately 13 MB. The CPU runtime verifies the bundled files against their SHA-256 checksums on first use. No separate model download, external transliteration API or GPU is required. Only the ONNX sessions and empty image templates persist across requests.
 
