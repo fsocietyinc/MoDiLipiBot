@@ -1,44 +1,36 @@
-# MoDiLipiBot | मोडी लिपी बॉट 
+# MoDiLipiBot | मोडी लिपी बॉट
 
-<p align="center">
-  <img src="Chitra.jpg" width="400" alt="MoDiLipiBot Example" />
-</p>
+[Open in Telegram · टेलिग्रामवर वापरा](https://t.me/marathiMoDiLiPibot)
 
-[👉 **Click here to use the Telegram Bot**](https://t.me/marathiMoDiLiPibot)
-
----
+| Dawn | Tide | Night |
+| --- | --- | --- |
+| ![मराठी भाषा, माझा अभिमान in Modi on a warm pink gradient](assets/previews/dawn.png) | ![नमस्कार in Modi on a blue-green gradient](assets/previews/tide.png) | ![जुनी लिपी, नवे शब्द in Modi in a dark window](assets/previews/night.png) |
 
 ### मराठी
 
-हा एक टेलिग्राम बॉट आहे जो देवनागरी (मराठी/हिंदी/संस्कृत) मजकूर ऐतिहासिक **मोडी लिपीत** रूपांतरित करतो आणि तो एक सुंदर, उच्च-गुणवत्तेच्या (High-Resolution) चित्राच्या रूपात परत पाठवतो. तुम्ही या बॉटचा वापर करून तुमचे विचार, वाक्ये आणि सुविचार जुन्या मोडी लिपीत जतन करून शेअर करू शकता.
+देवनागरीत तुमचं नाव, एखादं वाक्य किंवा सुविचार पाठवा. बॉट तुम्हाला मोडी लिपीतला मजकूर आणि त्याचं चित्र एकाच संदेशात पाठवतो.
 
-**वैशिष्ट्ये:**
-- देवनागरी ते मोडी लिपीत झटपट रूपांतर
-- अतिशय सुबक आणि १०८०p (1080p) रिझोल्यूशनमध्ये चित्राची निर्मिती
-- सहज कॉपी करता येणारा (1-tap copy) मोडी मजकूर
-
-मजकूर एका चित्रात मावत नसेल, तर बॉट संपूर्ण मोडी मजकूर पाठवतो. चित्रासाठी मजकूर लहान भागांत विभागून पाठवा.
-
----
+- प्रत्येक नवीन चित्र macOS शैलीत **Dawn** रंगसंगतीसह तयार होतं. रंगसंगती बदलण्यासाठी **Tide** किंवा **Night** निवडा.
+- **Copy Modi** दाबून मोडी मजकूर कॉपी करा. मोठ्या मजकुरासाठी चित्राखालच्या मजकुरावर टॅप करा.
+- **Save PNG** दाबून पूर्ण आकाराचं चित्र फाइल म्हणून मिळवा.
 
 ### English
 
-This is a Telegram Bot that seamlessly transliterates Devanagari (Marathi/Hindi/Sanskrit) text into the historical **Modi script**. It then generates and returns a beautiful, high-resolution (1080p) image of the transliterated text. You can use this bot to preserve and share your thoughts, quotes, and sentences in the ancient Modi script.
+Send Devanagari text in Marathi, Hindi or Sanskrit. The bot transliterates it into Modi and sends a macOS-style image with a copyable caption.
 
-**Features:**
-- Instant transliteration from Devanagari to Modi Script
-- Beautiful high-resolution (1920x1080) image generation
-- Copyable Modi text, even when a passage is too long for one image
+- Each new image starts with the **Dawn** macOS window. Tap **Tide** or **Night** to change that image, or **Dawn** to switch back.
+- Tap **Copy Modi** for short passages or tap the formatted caption for longer ones.
+- **Save PNG** sends a 1920×1080 file with the selected theme, preserving the original pixels.
 
----
+The bot draws the window and gradients locally. Only empty templates are cached. Theme changes and downloads use the text in the Telegram caption.
+
+For text too long for a caption, the bot sends the full text separately and attaches a PNG if it fits. If a passage is too long to render legibly, send it in shorter sections.
 
 ### Commands | कमांड्स
 
-Send Devanagari text directly or use `/generate नमस्कार`. The bot sends copyable Modi text first, followed by a 1920×1080 PNG. It preserves paragraph breaks and reduces the font size for longer passages. If the passage still does not fit, the bot sends the full text and asks for a shorter passage.
-
-- `/start` and `/help` show usage instructions.
+- `/start` and `/help` offer **Try an example** and **Write my own**.
 - `/generate` prompts for a reply.
-- `/generate <text>` converts the supplied text.
+- `/generate मराठी भाषा, माझा अभिमान` converts the supplied text, including paragraph breaks.
 
 ## Setup | स्थापना
 
@@ -57,7 +49,7 @@ docker compose up --build -d
 docker compose logs -f modilipibot
 ```
 
-The build checks that Pillow can shape Modi text with RAQM and load the packaged font and background. Compose supplies the token at runtime. The bot generates images in memory and requires no writable output directory.
+The build checks that Pillow can shape Modi text with RAQM and render a sample with the packaged font. Compose supplies the token at runtime. The bot generates images in memory and requires no writable output directory.
 
 ### Local development
 

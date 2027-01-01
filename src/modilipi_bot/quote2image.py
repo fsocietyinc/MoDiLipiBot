@@ -1,23 +1,22 @@
-"""Render Modi text on a reusable 1080p background."""
+"""Fit Modi text to a 1080p screenshot and encode it in memory."""
 
 from functools import cache
 from io import BytesIO
-from pathlib import Path
+from itertools import accumulate
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont
 
-ASSETS = Path(__file__).with_name("assets")
-SIZE = (1920, 1080)
-MAX_WIDTH, MAX_HEIGHT = (int(side * 0.85) for side in SIZE)
-FONT_SIZES = (120, 100, 80, 64, 52, 42, 34, 28)
+from modilipi_bot.window import (
+    CONTENT_CENTER,
+    DEFAULT_THEME,
+    FONT,
+    MAX_HEIGHT,
+    MAX_WIDTH,
+    Theme,
+    window,
+)
 
-
-@cache
-def _background() -> Image.Image:
-    """Prepare the template once. Always draw on a copy."""
-    with Image.open(ASSETS / "background1.png") as source:
-        fitted = ImageOps.fit(source, SIZE, Image.Resampling.LANCZOS)
-    return fitted.filter(ImageFilter.GaussianBlur(radius=8)).convert("RGB")
+FONT_SIZES = (212, 188, 164, 144, 124, 108, 92, 78, 66, 56, 48, 40, 34, 28)
 
 
 def _wrap(text: str, font: ImageFont.FreeTypeFont) -> str | None:
@@ -26,68 +25,62 @@ def _wrap(text: str, font: ImageFont.FreeTypeFont) -> str | None:
     # Keep measured words local to this request and font size.
     measure = cache(font.getlength)
     space = measure(" ")
-    for paragraph in text.split("\n"):
-        line: list[str] = []
+    for paragraph in text.replace(" - ", "\n— ").split("\n"):
+        words = paragraph.split()
+        start = 0
         width = 0.0
-        for word in paragraph.split():
-            # Stop measuring once this size cannot fit vertically.
-            if len(lines) * font.size > MAX_HEIGHT:
-                return None
-
-            if word == "-":
-                if line:
-                    lines.append(" ".join(line))
-                lines.extend(("", "-"))
-                line = []
-                width = 0.0
-                continue
-
+        breaks = []
+        for index, word in enumerate(words):
             word_width = measure(word)
             if word_width > MAX_WIDTH:
                 return None
             if width + word_width > MAX_WIDTH:
-                lines.append(" ".join(line))
-                line = []
+                breaks.append(index)
+                if (len(lines) + len(breaks)) * font.size > MAX_HEIGHT:
+                    return None
                 width = 0.0
-            line.append(word)
             width += word_width + space
 
-        if line or not paragraph.strip():
-            lines.append(" ".join(line))
+        # Balance a two-line quote instead of stranding the last word.
+        if len(breaks) == 1:
+            widths = list(accumulate(measure(word) + space for word in words))
+            breaks[0] = min(
+                range(1, len(words)),
+                key=lambda i: abs(widths[-1] - 2 * widths[i - 1]),
+            )
+        for end in [*breaks, len(words)]:
+            lines.append(" ".join(words[start:end]))
+            start = end
+
     return "\n".join(lines).strip()
 
 
-def render_png(text: str) -> bytes | None:
+def render_png(text: str, theme: Theme = DEFAULT_THEME) -> bytes | None:
     """Return an independent PNG, or None if the text cannot fit legibly."""
     text = text.strip()
     if not text:
         return None
 
-    image = _background().copy()
-    draw = ImageDraw.Draw(image)
+    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
     for size in FONT_SIZES:
-        font = ImageFont.truetype(ASSETS / "NotoSansModiAdvanced.ttf", size)
+        font = ImageFont.truetype(FONT, size)
         wrapped = _wrap(text, font)
         if wrapped is None:
             continue
 
-        stroke = max(1, size // 25)
+        spacing = size // 6
         left, top, right, bottom = draw.multiline_textbbox(
-            (0, 0), wrapped, font=font, align="center", stroke_width=stroke
+            (0, 0), wrapped, font=font, align="center", spacing=spacing
         )
         if right - left > MAX_WIDTH or bottom - top > MAX_HEIGHT:
             continue
 
-        # The glyph bounds can start away from the origin, especially with marks.
-        origin = ((SIZE[0] - left - right) / 2, (SIZE[1] - top - bottom) / 2)
-        draw.multiline_text(
-            origin,
-            wrapped,
-            font=font,
-            align="center",
-            fill="white",
-            stroke_width=stroke,
-            stroke_fill="black",
+        # Center the visible glyphs, including their vowel marks.
+        x, y = CONTENT_CENTER
+        origin = (x - (left + right) / 2, y - (top + bottom) / 2)
+        image = window(theme).copy()
+        ImageDraw.Draw(image).multiline_text(
+            origin, wrapped, font=font, align="center", fill=theme.ink, spacing=spacing
         )
         with BytesIO() as output:
             image.save(output, format="PNG", compress_level=5)
