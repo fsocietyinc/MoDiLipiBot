@@ -1,10 +1,16 @@
+"""Telegram commands and polling entry point."""
+
+import asyncio
 import logging
 import os
-from pathlib import Path
+from collections.abc import Iterator
+from html import escape
 
+import regex
 from aksharamukha import transliterate
-from telegram import ForceReply, Update
-from telegram import __version__ as TG_VER
+from PIL import features
+from telegram import BotCommand, ForceReply, Message, Update
+from telegram.constants import MessageLimit
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -12,74 +18,39 @@ from telegram.ext import (
     MessageHandler,
     filters,
 )
-from telegram import BotCommand
-from html import escape
 
-from modilipi_bot.quote2image import convert
-
-
-def get_project_root():
-    """Find the project root by searching for pyproject.toml upwards."""
-    current = Path(__file__).resolve().parent
-    for parent in [current] + list(current.parents):
-        if (parent / "pyproject.toml").exists():
-            return parent
-    raise FileNotFoundError("Could not find project root (pyproject.toml not found)")
-
-
-BASE_DIR = get_project_root()
-
-TOKEN = os.environ["TOKEN"]
-
-try:
-    from telegram import __version_info__
-
-except ImportError:
-    __version_info__ = (0, 0, 0, 0, 0)  # type: ignore[assignment]
-
-
-if __version_info__ < (20, 0, 0, "alpha", 1):
-    raise RuntimeError(
-        f"This example is not compatible with your current PTB version {TG_VER}. To view the "
-        f"{TG_VER} version of this example, "
-        f"visit https://docs.python-telegram-bot.org/en/v{TG_VER}/examples.html"
-    )
-
-
-# Enable logging
-
-logging.basicConfig(
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", level=logging.INFO
-)
+from modilipi_bot.quote2image import render_png
 
 logger = logging.getLogger(__name__)
 
+PROMPT = "कृपया तुमचा मोडीमधे हवा असणार मजकूर देवनागरीत लिहून पाठवा."
+HEADER = "Modi Lipi:"
+# Allow for the header and two UTF-16 units per Modi character.
+CHUNK_SIZE = (MessageLimit.MAX_TEXT_LENGTH - len(HEADER) - 2) // 2
 
-# Define a few command handlers. These usually take the two arguments update and
-# context.
 
 async def post_init(application: Application) -> None:
-    """Set bot commands in Telegram menu."""
-    await application.bot.set_my_commands([
-        BotCommand("start", "Start the bot"),
-        BotCommand("help", "Show help message"),
-        BotCommand("generate", "Convert Devanagari to Modi Lipi"),
-    ])
+    await application.bot.set_my_commands(
+        [
+            BotCommand("start", "Start the bot"),
+            BotCommand("help", "Show help message"),
+            BotCommand("generate", "Convert Devanagari to Modi Lipi"),
+        ]
+    )
 
 
-
-async def start_help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Send a message when the command /start or /help is issued."""
-    message = update.message
-    if message is None:
+async def start_help_command(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    if not (message := update.message):
         return
 
     user = update.effective_user
-    greeting = rf"नमस्कार {user.mention_html()}," if user else "नमस्कार,"
-
-    help_text = (
+    greeting = f"नमस्कार {user.mention_html()}," if user else "नमस्कार,"
+    await message.reply_html(
         f"{greeting}\n\n"
-        "Send me text in Devanagari script, and I'll convert it to Modi Lipi and send it as an image!\n\n"
+        "Send me text in Devanagari script, and I'll convert it to Modi Lipi "
+        "and send it as an image!\n\n"
         "<b>Commands:</b>\n"
         "/start or /help - Show this help message\n"
         "/generate &lt;text&gt; - Convert the given text to Modi Lipi\n"
@@ -87,75 +58,104 @@ async def start_help_command(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "<i>You can also just send me any Devanagari text directly to convert it.</i>"
     )
 
-    await message.reply_html(help_text)
+
+def _chunks(text: str) -> Iterator[str]:
+    """Keep combining marks with their base when splitting long replies."""
+    while len(text) > CHUNK_SIZE:
+        end = 0
+        for cluster in regex.finditer(r"\X", text):
+            if cluster.end() > CHUNK_SIZE:
+                break
+            end = cluster.end()
+        end = end or CHUNK_SIZE  # Even a single oversized cluster must advance.
+        yield text[:end]
+        text = text[end:]
+    if text:
+        yield text
 
 
-async def _process_translation(message, text_to_translate: str) -> None:
-    translated_text_str = transliterate.process("Devanagari", "Modi", text_to_translate)
-    img = convert(
-        quote=translated_text_str,
-        fg="white",
-        image=str(BASE_DIR / "assets" / "background_image" / "background1.png"),
-        border_color="black",
-        font_size=120,
-        width=1920,
-        height=1080,
-    )
+async def _process_translation(message: Message, text: str) -> None:
+    if not text.strip():
+        await message.reply_html(PROMPT, reply_markup=ForceReply(selective=True))
+        return
 
-    # Send the translated text first, wrapped in HTML code block for easy copying
-    safe_text = escape(translated_text_str)
-    await message.reply_html(f"<b>Modi Lipi:</b>\n\n<code>{safe_text}</code>")
+    try:
+        modi = await asyncio.to_thread(
+            transliterate.process, "Devanagari", "Modi", text
+        )
+    except Exception as error:
+        logger.error("Transliteration failed (%s)", type(error).__name__)
+        await message.reply_text("I couldn't convert that text. Please try again.")
+        return
 
-    # Save the image as a PNG file
-    img_path = BASE_DIR / "assets" / "generated_image" / "quote.png"
-    img.save(str(img_path))
-    await message.reply_photo(photo=open(str(img_path), "rb"))
+    if not modi or not modi.strip():
+        await message.reply_text("Please send some text in Devanagari.")
+        return
+
+    for chunk in _chunks(modi):
+        await message.reply_html(f"<b>{HEADER}</b>\n\n<code>{escape(chunk)}</code>")
+
+    try:
+        photo = await asyncio.to_thread(render_png, modi)
+    except Exception as error:
+        logger.error("Rendering failed (%s)", type(error).__name__)
+        await message.reply_text("I couldn't create the image. Please try again later.")
+        return
+
+    if photo is None:
+        await message.reply_text(
+            "Please send a shorter passage to fit it in one image."
+        )
+        return
+
+    await message.reply_photo(photo=photo, filename="quote.png")
 
 
 async def generate_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Convert text using /generate."""
-    message = update.message
-    if message is None:
-        return
-
-    if context.args:
-        text_to_translate = " ".join(context.args)
-        await _process_translation(message, text_to_translate)
-    else:
-        await message.reply_html(
-            "कृपया तुमचा मोडीमधे हवा असणार मजकूर देवनागरीत लिहून पाठवा.",
-            reply_markup=ForceReply(selective=True),
-        )
+    if message := update.message:
+        # context.args collapses newlines and spaces in quotes.
+        parts = (message.text or "").split(maxsplit=1)
+        await _process_translation(message, parts[1] if len(parts) == 2 else "")
 
 
 async def translated_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Process any direct text messages."""
-    message = update.message
-    if message is None or message.text is None:
-        return
-
-    await _process_translation(message, message.text)
+    if (message := update.message) and message.text is not None:
+        await _process_translation(message, message.text)
 
 
-def main() -> None:
-    """Start the bot."""
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    # Updates and network exceptions may contain private text or the bot token.
+    logger.error("Telegram update failed (%s)", type(context.error).__name__)
 
-    # Create the Application and pass it your bot's token.
-    application = Application.builder().token(TOKEN).post_init(post_init).build()
 
-    # on different commands - answer in Telegram
-
-    application.add_handler(CommandHandler("start", start_help_command))
-    application.add_handler(CommandHandler("help", start_help_command))
+def build_application(token: str) -> Application:
+    application = Application.builder().token(token).post_init(post_init).build()
+    application.add_handler(CommandHandler(["start", "help"], start_help_command))
     application.add_handler(CommandHandler("generate", generate_command))
-
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, translated_text)
     )
+    application.add_error_handler(on_error)
+    return application
 
-    # Run the bot until the user presses Ctrl-C
 
-    application.run_polling()
+def main() -> None:
+    token = os.getenv("TOKEN", "").strip()
+    if not token:
+        raise SystemExit(
+            "Set TOKEN to your Telegram bot token before starting the bot."
+        )
+
+    logging.basicConfig(
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        level=logging.INFO,
+    )
+    # HTTPX logs request URLs, which contain the bot token, at INFO.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if not features.check("raqm"):
+        logger.warning("Pillow lacks RAQM. Modi glyphs may be shaped incorrectly.")
+
+    build_application(token).run_polling()
 
 
 if __name__ == "__main__":

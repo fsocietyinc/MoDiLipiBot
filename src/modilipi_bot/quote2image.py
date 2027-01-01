@@ -1,117 +1,96 @@
-import base64
+"""Render Modi text on a reusable 1080p background."""
+
+from functools import cache
 from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-
-def get_project_root():
-    """Find the project root by searching for pyproject.toml upwards."""
-    current = Path(__file__).resolve().parent
-    for parent in [current] + list(current.parents):
-        if (parent / "pyproject.toml").exists():
-            return parent
-    raise FileNotFoundError("Could not find project root (pyproject.toml not found)")
+ASSETS = Path(__file__).with_name("assets")
+SIZE = (1920, 1080)
+MAX_WIDTH, MAX_HEIGHT = (int(side * 0.85) for side in SIZE)
+FONT_SIZES = (120, 100, 80, 64, 52, 42, 34, 28)
 
 
-BASE_DIR = get_project_root()
+@cache
+def _background() -> Image.Image:
+    """Prepare the template once. Always draw on a copy."""
+    with Image.open(ASSETS / "background1.png") as source:
+        fitted = ImageOps.fit(source, SIZE, Image.Resampling.LANCZOS)
+    return fitted.filter(ImageFilter.GaussianBlur(radius=8)).convert("RGB")
 
 
-def convert(
-    quote,
-    fg,
-    image,
-    border_color,
-    font_file=None,
-    font_size=None,
-    width=None,
-    height=None,
-):
-    x1 = width if width else 1920
-    y1 = height if height else 1080
-    font_size = font_size if font_size else 120
+def _wrap(text: str, font: ImageFont.FreeTypeFont) -> str | None:
+    """Keep paragraphs and attribution breaks. Retry smaller if a word won't fit."""
+    lines: list[str] = []
+    # Keep measured words local to this request and font size.
+    measure = cache(font.getlength)
+    space = measure(" ")
+    for paragraph in text.split("\n"):
+        line: list[str] = []
+        width = 0.0
+        for word in paragraph.split():
+            # Stop measuring once this size cannot fit vertically.
+            if len(lines) * font.size > MAX_HEIGHT:
+                return None
 
-    sentence = f"{quote}"
-
-    quote_font = ImageFont.truetype(
-        str(BASE_DIR / "assets" / "fonts" / "NotoSansModiAdvanced.ttf"),
-        font_size,
-        layout_engine=ImageFont.Layout.RAQM,
-    )
-
-    img = Image.new("RGB", (x1, y1), color=(255, 255, 255))
-
-    # Properly resize and crop the background image to fill the canvas
-    back = Image.open(image)
-    back = ImageOps.fit(back, (x1, y1), Image.Resampling.LANCZOS)
-    
-    # Apply a high-quality blur
-    bback = back.filter(ImageFilter.GaussianBlur(radius=8))
-    img.paste(bback, (0, 0))
-
-    d = ImageDraw.Draw(img)
-
-    # Better text wrapping using exact text width
-    max_text_width = x1 * 0.85  # Use 85% of the image width
-    lines = []
-    
-    for paragraph in sentence.split('\n'):
-        if not paragraph.strip():
-            lines.append("")
-            continue
-            
-        words = paragraph.split(' ')
-        current_line = []
-        for word in words:
             if word == "-":
-                if current_line:
-                    lines.append(' '.join(current_line))
-                    current_line = []
-                lines.append("")
-                lines.append("-")
-            else:
-                test_line = ' '.join(current_line + [word]) if current_line else word
-                if d.textlength(test_line, font=quote_font) <= max_text_width:
-                    current_line.append(word)
-                else:
-                    if current_line:
-                        lines.append(' '.join(current_line))
-                        current_line = [word]
-                    else:
-                        lines.append(word)
-                        current_line = []
-        if current_line:
-            lines.append(' '.join(current_line))
+                if line:
+                    lines.append(" ".join(line))
+                lines.extend(("", "-"))
+                line = []
+                width = 0.0
+                continue
 
-    fresh_sentence = '\n'.join(lines).strip()
+            word_width = measure(word)
+            if word_width > MAX_WIDTH:
+                return None
+            if width + word_width > MAX_WIDTH:
+                lines.append(" ".join(line))
+                line = []
+                width = 0.0
+            line.append(word)
+            width += word_width + space
 
-    # Calculate text bounding box for centering
-    bbox = d.multiline_textbbox((0, 0), fresh_sentence, font=quote_font, align="center")
-    x2 = bbox[2] - bbox[0]
-    y2 = bbox[3] - bbox[1]
-
-    qx = x1 / 2 - x2 / 2
-    qy = y1 / 2 - y2 / 2
-
-    # Draw text with high quality stroke instead of manual 1px offsets
-    stroke_w = max(1, font_size // 25)
-    
-    d.multiline_text(
-        (qx, qy), 
-        fresh_sentence, 
-        align="center", 
-        font=quote_font, 
-        fill=fg,
-        stroke_width=stroke_w,
-        stroke_fill=border_color
-    )
-
-    return img
+        if line or not paragraph.strip():
+            lines.append(" ".join(line))
+    return "\n".join(lines).strip()
 
 
-def get_base64(image):
-    img = Image.open(image)
-    buffered = BytesIO()
-    img.save(buffered, format="PNG")
-    img_str = base64.b64encode(buffered.getvalue())
-    return img_str.decode()
+def render_png(text: str) -> bytes | None:
+    """Return an independent PNG, or None if the text cannot fit legibly."""
+    text = text.strip()
+    if not text:
+        return None
+
+    image = _background().copy()
+    draw = ImageDraw.Draw(image)
+    for size in FONT_SIZES:
+        font = ImageFont.truetype(ASSETS / "NotoSansModiAdvanced.ttf", size)
+        wrapped = _wrap(text, font)
+        if wrapped is None:
+            continue
+
+        stroke = max(1, size // 25)
+        left, top, right, bottom = draw.multiline_textbbox(
+            (0, 0), wrapped, font=font, align="center", stroke_width=stroke
+        )
+        if right - left > MAX_WIDTH or bottom - top > MAX_HEIGHT:
+            continue
+
+        # The glyph bounds can start away from the origin, especially with marks.
+        origin = ((SIZE[0] - left - right) / 2, (SIZE[1] - top - bottom) / 2)
+        draw.multiline_text(
+            origin,
+            wrapped,
+            font=font,
+            align="center",
+            fill="white",
+            stroke_width=stroke,
+            stroke_fill="black",
+        )
+        with BytesIO() as output:
+            image.save(output, format="PNG", compress_level=5)
+            return output.getvalue()
+
+    return None

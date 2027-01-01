@@ -17,6 +17,8 @@
 - अतिशय सुबक आणि १०८०p (1080p) रिझोल्यूशनमध्ये चित्राची निर्मिती
 - सहज कॉपी करता येणारा (1-tap copy) मोडी मजकूर
 
+मजकूर एका चित्रात मावत नसेल, तर बॉट संपूर्ण मोडी मजकूर पाठवतो. चित्रासाठी मजकूर लहान भागांत विभागून पाठवा.
+
 ---
 
 ### English
@@ -26,54 +28,74 @@ This is a Telegram Bot that seamlessly transliterates Devanagari (Marathi/Hindi/
 **Features:**
 - Instant transliteration from Devanagari to Modi Script
 - Beautiful high-resolution (1920x1080) image generation
-- 1-tap easily copyable raw text output
+- Copyable Modi text, even when a passage is too long for one image
 
 ---
 
 ### Commands | कमांड्स
-- `/start` or `/help` - Show the welcome and help message.
-- `/generate <text>` - Instantly convert the given Devanagari text to Modi Lipi.
-- `/generate` - Prompt the bot to ask for text.
 
----
+Send Devanagari text directly or use `/generate नमस्कार`. The bot sends copyable Modi text first, followed by a 1920×1080 PNG. It preserves paragraph breaks and reduces the font size for longer passages. If the passage still does not fit, the bot sends the full text and asks for a shorter passage.
 
-## Setup & Installation | स्थापना
+- `/start` and `/help` show usage instructions.
+- `/generate` prompts for a reply.
+- `/generate <text>` converts the supplied text.
 
-### 1. Create a Telegram Bot
-Before running the bot, you need to create one on Telegram and get your Bot Token.
-1. Open Telegram and search for [@BotFather](https://t.me/BotFather).
-2. Start a chat and send the command `/newbot`.
-3. Follow the instructions to choose a name and username for your bot.
-4. Once created, BotFather will give you an HTTP API Token (e.g., `123456789:ABCdef...`). Keep this token secure!
+## Setup | स्थापना
 
-### 2. Running Locally (with Python)
-This project uses `uv` for fast package management.
+Create a bot with `/newbot` in [@BotFather](https://t.me/BotFather). Keep its token private. Create a file named `.env` in the project root with this line, replacing the placeholder.
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/fsocietyinc/MoDiLipiBot.git
-   cd MoDiLipiBot
-   ```
+```dotenv
+TOKEN=your_bot_token_here
+```
 
-2. Export your bot token as an environment variable:
-   ```bash
-   export TOKEN="your_bot_token_here"
-   ```
+Run only one polling instance per token.
 
-3. Run the bot:
-   ```bash
-   uv run bot
-   ```
+### Docker Compose
 
-### 3. Running with Docker (Recommended)
-You can easily deploy the bot 24/7 using Docker Compose.
+```sh
+docker compose up --build -d
+docker compose logs -f modilipibot
+```
 
-1. Create a `.env` file in the root directory and add your token:
-   ```env
-   TOKEN=your_bot_token_here
-   ```
+The build checks that Pillow can shape Modi text with RAQM and load the packaged font and background. Compose supplies the token at runtime. The bot generates images in memory and requires no writable output directory.
 
-2. Start the container in the background:
-   ```bash
-   docker compose up -d
-   ```
+### Local development
+
+Use Python 3.13 and [uv](https://docs.astral.sh/uv/). Run these commands from the project root.
+
+```sh
+uv sync --locked
+uv run --env-file .env bot
+```
+
+If you already export `TOKEN` in your shell, run `uv run bot` instead.
+
+For correct rendering of vowel marks and conjuncts, check that Pillow can load RAQM.
+
+```sh
+uv run python -c 'from PIL import features; print(features.check("raqm"))'
+```
+
+If the result is `False`, the bot warns at startup and uses basic text layout. On Debian, install `libfribidi0`. On macOS with Homebrew, run the following before starting the bot and repeat the check.
+
+```sh
+brew install fribidi
+export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix fribidi)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+```
+
+### Tests and packaging
+
+The tests use real transliteration and rendering with mocked Telegram replies. They need no bot token.
+
+```sh
+uv run --locked python -m unittest discover -v
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv build
+```
+
+Edit direct dependencies in `pyproject.toml`. After dependency changes, run `uv lock` and regenerate the runtime requirements for pip users.
+
+```sh
+uv export --locked --no-dev --no-emit-project --no-hashes --output-file requirements.txt
+```

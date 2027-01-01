@@ -1,8 +1,6 @@
 services:
   modilipibot:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: .
     environment:
-      - TOKEN=${TOKEN}
+      TOKEN: ${TOKEN:?Set TOKEN in .env or the shell}
     restart: unless-stopped
