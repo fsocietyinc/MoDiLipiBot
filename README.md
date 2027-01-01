@@ -8,28 +8,40 @@
 
 ### मराठी
 
-देवनागरीत तुमचं नाव, एखादं वाक्य किंवा सुविचार पाठवा. बॉट तुम्हाला मोडी लिपीतला मजकूर आणि त्याचं चित्र एकाच संदेशात पाठवतो.
+तुमचं नाव, एखादं वाक्य किंवा सुविचार देवनागरीत किंवा इंग्रजी अक्षरांत पाठवा. बॉट तुम्हाला मोडी लिपीतला मजकूर आणि त्याचं चित्र एकाच संदेशात पाठवतो.
 
+- उदाहरणार्थ, `prasad` पाठवल्यावर बॉट आधी `प्रसाद` आणि मग त्याचं मोडी रूप तयार करतो. मराठी शब्दलेखन चुकलं तर योग्य शब्द देवनागरीत पाठवा.
 - प्रत्येक नवीन चित्र macOS शैलीत **Dawn** रंगसंगतीसह तयार होतं. रंगसंगती बदलण्यासाठी **Tide** किंवा **Night** निवडा.
 - **Copy Modi** दाबून मोडी मजकूर कॉपी करा. मोठ्या मजकुरासाठी चित्राखालच्या मजकुरावर टॅप करा.
 - **Save PNG** दाबून पूर्ण आकाराचं चित्र फाइल म्हणून मिळवा.
 
 ### English
 
-Send Devanagari text in Marathi, Hindi or Sanskrit. The bot transliterates it into Modi and sends a macOS-style image with a copyable caption.
+Send Marathi in English letters or send Devanagari text in Marathi, Hindi or Sanskrit. The bot returns a macOS-style image with a copyable Modi caption.
+
+| Input | Marathi spelling | Modi |
+| --- | --- | --- |
+| `prasad` | प्रसाद | 𑘢𑘿𑘨𑘭𑘰𑘟 |
+| `namaskar` | नमस्कार | 𑘡𑘦𑘭𑘿𑘎𑘰𑘨 |
+| `majhe naav prasad aahe` | माझे नाव प्रसाद आहे | 𑘦𑘰𑘖𑘹 𑘡𑘰𑘪 𑘢𑘿𑘨𑘭𑘰𑘟 𑘁𑘮𑘹 |
+
+Roman input is read phonetically as Marathi. The bot runs [AI4Bharat IndicXlit](https://github.com/AI4Bharat/IndicXlit) locally to infer Marathi, then Aksharamukha converts Devanagari to Modi. It does not translate the meaning of English sentences. Check the inferred Marathi spelling above the Modi caption when space permits. Send the correct Devanagari form for an exact spelling. If a message already contains Devanagari, Latin words in it are left as typed.
 
 - Each new image starts with the **Dawn** macOS window. Tap **Tide** or **Night** to change that image, or **Dawn** to switch back.
 - Tap **Copy Modi** for short passages or tap the formatted caption for longer ones.
 - **Save PNG** sends a 1920×1080 file with the selected theme, preserving the original pixels.
 
-The bot draws the window and gradients locally. Only empty templates are cached. Theme changes and downloads use the text in the Telegram caption.
+The bot draws the window and gradients locally. The image cache holds only empty templates. Theme changes and downloads use the text in the Telegram caption.
 
 For text too long for a caption, the bot sends the full text separately and attaches a PNG if it fits. If a passage is too long to render legibly, send it in shorter sections.
 
+[Preview the result for `prasad`](assets/previews/prasad.png)
+
 ### Commands | कमांड्स
 
-- `/start` and `/help` offer **Try an example** and **Write my own**.
+- `/start` and `/help` offer **Try prasad** and **Write my own**.
 - `/generate` prompts for a reply.
+- Type `prasad` directly in a private chat. In groups, use `/generate prasad` or reply to the bot’s prompt so ordinary English messages are ignored.
 - `/generate मराठी भाषा, माझा अभिमान` converts the supplied text, including paragraph breaks.
 
 ## Setup | स्थापना
@@ -74,6 +86,14 @@ If the result is `False`, the bot warns at startup and uses basic text layout. O
 brew install fribidi
 export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix fribidi)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
 ```
+
+### Offline Marathi model
+
+The Python package includes the [pinned INT8 ONNX export](https://huggingface.co/wasi-master/indicxlit-onnx/tree/d9399ad9426d6e78ffd9a6b1792adb91e480776c) of IndicXlit v1.0, approximately 13 MB. The CPU runtime verifies the bundled files against their SHA-256 checksums on first use. No separate model download, external transliteration API or GPU is required. Only the ONNX sessions and empty image templates persist across requests.
+
+The model reads individual words with the Marathi token `__mr__`. Explicit diacritics, unsupported words and failures use a local ITRANS fallback. The word `modi` defaults to the script name मोडी. Send exact spellings in Devanagari when the pronunciation is ambiguous.
+
+See [model provenance and attribution](src/modilipi_bot/assets/indicxlit/README.md) and [MIT license](src/modilipi_bot/assets/indicxlit/LICENSE).
 
 ### Tests and packaging
 

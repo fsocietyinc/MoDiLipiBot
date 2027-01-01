@@ -68,6 +68,49 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(actions[1].callback_data, "png:Dawn")
         self.assertEqual(photo["photo"], main.render_png(modi, Theme.DAWN))
 
+    async def test_prasad_generates_same_image_as_devanagari(self):
+        self.message.text = "prasad"
+        await main.translated_text(self.update, self.context)
+        photo = self.message.reply_photo.await_args.kwargs
+        modi = "𑘢𑘿𑘨𑘭𑘰𑘟"
+        self.assertEqual(photo["caption"], f"<b>प्रसाद</b>\n\n<code>{modi}</code>")
+        self.assertEqual(
+            photo["reply_markup"].inline_keyboard[1][0].copy_text.text, modi
+        )
+        self.message.text = "प्रसाद"
+        await main.translated_text(self.update, self.context)
+        original = self.message.reply_photo.await_args.kwargs
+        self.assertEqual(original["caption"], f"<code>{modi}</code>")
+        self.assertEqual(photo["photo"], original["photo"])
+
+    async def test_roman_generate_preserves_breaks_and_escapes_both_scripts(self):
+        self.message.text = "/generate Prasad &\n\nAmit"
+        await main.generate_command(self.update, self.context)
+        photo = self.message.reply_photo.await_args.kwargs
+        self.assertEqual(
+            photo["caption"],
+            "<b>प्रसाद &amp;\n\nअमित</b>\n\n<code>𑘢𑘿𑘨𑘭𑘰𑘟 &amp;\n\n𑘀𑘦𑘲𑘝</code>",
+        )
+
+    async def test_group_roman_text_requires_command_or_prompt(self):
+        self.message.chat.type = ChatType.GROUP
+        self.message.reply_to_message = None
+        self.message.text = "prasad"
+        await main.translated_text(self.update, self.context)
+        self.message.reply_photo.assert_not_awaited()
+        self.message.reply_to_message = Mock(
+            text=main.PROMPT, from_user=self.context.bot
+        )
+        await main.translated_text(self.update, self.context)
+        self.message.reply_photo.assert_awaited_once()
+        self.message.text = "/generate prasad"
+        await main.generate_command(self.update, self.context)
+        self.assertEqual(self.message.reply_photo.await_count, 2)
+
+    def test_omit_marathi_preview_when_combined_caption_would_be_too_long(self):
+        modi = "𑘀" * 400
+        self.assertEqual(main._caption(modi, "अ" * 400), f"<code>{modi}</code>")
+
     async def test_long_caption_remains_copyable_without_oversized_button(self):
         controls = main._controls("𑘀" * 200, Theme.TIDE)
         actions = controls.inline_keyboard[1]
@@ -85,7 +128,7 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.message.reply_photo.assert_not_awaited()
 
     async def test_invalid_text_offers_example_only_in_private_chats(self):
-        self.message.text = "hello"
+        self.message.text = "!!!"
         self.message.chat.type = ChatType.GROUP
         await main.translated_text(self.update, self.context)
         self.message.reply_html.assert_not_awaited()
@@ -148,6 +191,7 @@ class ChunkTests(unittest.TestCase):
 class ActionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.message = Mock(spec=Message, caption="𑘦𑘻𑘚𑘲 & <hello>")
+        self.message.parse_caption_entities.return_value = {}
         self.query = Mock(spec=CallbackQuery, message=self.message)
         self.update = Mock(spec=Update, callback_query=self.query)
 
@@ -166,6 +210,29 @@ class ActionTests(unittest.IsolatedAsyncioTestCase):
             args.kwargs["reply_markup"].inline_keyboard[1][1].callback_data, "png:Night"
         )
         self.message.reply_photo.assert_not_awaited()
+
+    async def test_roman_theme_change_uses_only_modi_and_retains_preview(self):
+        # Use real Telegram entities. Each Modi character takes two UTF-16 units.
+        self.query.message = Message.de_json(
+            {
+                "message_id": 1,
+                "date": 1700000000,
+                "chat": {"id": 1, "type": "private"},
+                "caption": "प्रसाद\n\n𑘢𑘿𑘨𑘭𑘰𑘟",
+                "caption_entities": [
+                    {"type": "bold", "offset": 0, "length": 6},
+                    {"type": "code", "offset": 8, "length": 12},
+                ],
+            },
+            None,
+        )
+        with patch.object(main, "render_png", return_value=b"image") as render:
+            await self.click("theme:Tide")
+        render.assert_called_once_with("𑘢𑘿𑘨𑘭𑘰𑘟", Theme.TIDE)
+        self.assertEqual(
+            self.query.edit_message_media.await_args.args[0].caption,
+            "<b>प्रसाद</b>\n\n<code>𑘢𑘿𑘨𑘭𑘰𑘟</code>",
+        )
 
     async def test_download_regenerates_lossless_file_in_selected_theme(self):
         await self.click("png:Tide")

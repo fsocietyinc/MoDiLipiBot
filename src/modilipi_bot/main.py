@@ -17,6 +17,7 @@ from telegram import (
     InlineKeyboardMarkup,
     InputMediaPhoto,
     Message,
+    MessageEntity,
     Update,
 )
 from telegram.constants import (
@@ -35,14 +36,17 @@ from telegram.ext import (
     filters,
 )
 
+from modilipi_bot.marathi import DEVANAGARI, ROMAN_WORD, roman_to_marathi
 from modilipi_bot.quote2image import render_png
 from modilipi_bot.window import DEFAULT_THEME, Theme
 
 logger = logging.getLogger(__name__)
 
-EXAMPLE = "मराठी भाषा, माझा अभिमान"
-PROMPT = "देवनागरीत मजकूर पाठवा.\nSend a name, a line or a quote in Devanagari."
-DEVANAGARI = regex.compile(r"\p{Devanagari}")
+EXAMPLE = "prasad"
+PROMPT = (
+    "मराठी मजकूर देवनागरीत किंवा इंग्रजी अक्षरांत पाठवा.\n"
+    f"Type Marathi in Devanagari or English letters, e.g. प्रसाद or {EXAMPLE}."
+)
 HEADER = "Modi Lipi:"
 # Allow for the header and two UTF-16 units per Modi character.
 CHUNK_SIZE = (MessageLimit.MAX_TEXT_LENGTH - len(HEADER) - 2) // 2
@@ -70,16 +74,17 @@ async def start_help_command(
     greeting = f"नमस्कार {user.mention_html()}," if user else "नमस्कार,"
     await message.reply_html(
         f"{greeting}\n\n"
-        "<b>देवनागरी → मोडी लिपी</b>\n"
-        "तुमचं नाव किंवा एखादं वाक्य पाठवा. मोडी मजकूर आणि चित्र मिळवा.\n\n"
-        "Send Devanagari text directly or try\n"
-        f"<code>/generate {EXAMPLE}</code>\n\n"
+        f"<b>{EXAMPLE} → प्रसाद → मोडी लिपी</b>\n"
+        "तुमचं नाव किंवा एखादं वाक्य देवनागरीत किंवा इंग्रजी अक्षरांत पाठवा.\n\n"
+        f"Type Marathi in either script, e.g. <code>/generate {EXAMPLE}</code>. "
+        "Check the Marathi spelling above the Modi text. "
+        "Send the exact Devanagari spelling to correct it.\n\n"
         "Tap a theme to change the picture. Tap the text to copy it "
         "or use <b>Save PNG</b> for the full-size image.",
         reply_markup=InlineKeyboardMarkup(
             [
                 [
-                    InlineKeyboardButton("Try an example", callback_data="example"),
+                    InlineKeyboardButton(f"Try {EXAMPLE}", callback_data="example"),
                     InlineKeyboardButton("Write my own", callback_data="prompt"),
                 ]
             ]
@@ -123,8 +128,26 @@ def _controls(modi: str, theme: Theme) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([styles, actions])
 
 
-def _caption(modi: str) -> str:
-    return f"<code>{escape(modi)}</code>"
+def _caption(modi: str, marathi: str | None = None) -> str:
+    code = f"<code>{escape(modi)}</code>"
+    if marathi and _units(marathi) + 2 + _units(modi) <= MessageLimit.CAPTION_LENGTH:
+        return f"<b>{escape(marathi)}</b>\n\n{code}"
+    return code
+
+
+def _read_caption(message: Message) -> tuple[str | None, str | None]:
+    """Read the formatted parts using Telegram's UTF-16 entity boundaries."""
+    parts = message.parse_caption_entities([MessageEntity.BOLD, MessageEntity.CODE])
+    by_type = {entity.type: text for entity, text in parts.items()}
+    return by_type.get(MessageEntity.CODE, message.caption), by_type.get(
+        MessageEntity.BOLD
+    )
+
+
+def _convert(text: str) -> tuple[str, str | None]:
+    # Leave Devanagari messages, including embedded Latin words, as supplied.
+    marathi = None if DEVANAGARI.search(text) else roman_to_marathi(text)
+    return transliterate.process("Devanagari", "Modi", marathi or text), marathi
 
 
 async def _send_text(message: Message, modi: str) -> None:
@@ -140,14 +163,12 @@ async def _process_translation(message: Message, text: str) -> None:
     if not text.strip():
         await message.reply_html(PROMPT, reply_markup=ForceReply(selective=True))
         return
-    if not DEVANAGARI.search(text):
-        await message.reply_html(f"{PROMPT}\n\n<code>{EXAMPLE}</code>")
+    if not DEVANAGARI.search(text) and not ROMAN_WORD.search(text):
+        await message.reply_html(PROMPT)
         return
 
     try:
-        modi = await asyncio.to_thread(
-            transliterate.process, "Devanagari", "Modi", text
-        )
+        modi, marathi = await asyncio.to_thread(_convert, text)
     except Exception as error:
         logger.error("Transliteration failed (%s)", type(error).__name__)
         await message.reply_text("I couldn't convert that text. Please try again.")
@@ -179,7 +200,7 @@ async def _process_translation(message: Message, text: str) -> None:
             await message.reply_photo(
                 photo=png,
                 filename="modi.png",
-                caption=_caption(modi),
+                caption=_caption(modi, marathi),
                 parse_mode=ParseMode.HTML,
                 reply_markup=_controls(modi, theme),
             )
@@ -205,8 +226,7 @@ async def result_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.answer("This theme is already selected.")
         return
 
-    # Telegram returns the plain caption without HTML. No quote storage is needed.
-    modi = message.caption
+    modi, marathi = _read_caption(message)
     action, _, name = query.data.partition(":")
     if not modi or action not in ("theme", "png") or name not in THEMES:
         await query.answer("Please send the text again.", show_alert=True)
@@ -225,7 +245,7 @@ async def result_action(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 InputMediaPhoto(
                     png,
                     filename="modi.png",
-                    caption=_caption(modi),
+                    caption=_caption(modi, marathi),
                     parse_mode=ParseMode.HTML,
                 ),
                 reply_markup=_controls(modi, theme),
@@ -244,10 +264,18 @@ async def generate_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
 async def translated_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if (message := update.message) and message.text is not None:
+        # Avoid answering unrelated English conversation in group chats.
         if message.chat.type != ChatType.PRIVATE and not DEVANAGARI.search(
             message.text
         ):
-            return
+            parent = message.reply_to_message
+            if (
+                not parent
+                or not parent.from_user
+                or parent.from_user.id != context.bot.id
+                or parent.text != PROMPT
+            ):
+                return
         await _process_translation(message, message.text)
 
 
